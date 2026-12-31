@@ -53,11 +53,34 @@ def find_bazel_cached_file(project: Path, filename: str, checksum: str) -> Optio
     return None
 
 
-def archive_git_source(project: Path, repo_name: str, commit: str, dest: Path) -> Path:
+def find_bazel_checkout(output_base: Path, repo_name: str) -> Path:
+    """Locate the on-disk checkout of an external Bazel repository.
+
+    Bazel >= 7 stores repository-rule repos under their canonical name,
+    ``+<rule>+<apparent>`` (e.g. ``+git_repository+fbneo_src``), while plain
+    apparent names are used by older versions and by some rule kinds. Accept
+    both, plus the ``<rule>+<apparent>`` form used by extension-generated repos.
+    """
+    external = output_base / "external"
+    candidates = [external / repo_name]
+    if external.is_dir():
+        candidates += sorted(p for p in external.iterdir() if p.name.endswith("+" + repo_name))
+    for cand in candidates:
+        if cand.is_dir():
+            return cand
+    raise RuntimeError(
+        f"Bazel checkout not found for @{repo_name}: looked for {external / repo_name} "
+        f"and any directory ending in +{repo_name}"
+    )
+
+
+def archive_git_source(project: Path, repo_name: str, commit: str, dest: Path, tar_prefix: str = None) -> Path:
     """Produce the corresponding-source tarball from Bazel's git checkout.
 
     The upstream entry carries ``"source": "git"``; the pinned commit is the
     integrity guarantee, so no sha256 round-trip through the network is needed.
+    ``tar_prefix`` defaults to the upstream project name taken from the repo URL
+    so the archive unpacks to e.g. ``FBNeo-94455a6/`` like the build tarball.
     """
     bazel = os.environ.get("BAZEL", "bazel")
     out = subprocess.run(
@@ -67,9 +90,7 @@ def archive_git_source(project: Path, repo_name: str, commit: str, dest: Path) -
         text=True,
         check=True,
     ).stdout.strip()
-    checkout = Path(out) / "external" / repo_name
-    if not checkout.is_dir():
-        raise RuntimeError(f"Bazel checkout not found for @{repo_name}: {checkout}")
+    checkout = find_bazel_checkout(Path(out), repo_name)
     head = subprocess.run(
         ["git", "-C", str(checkout), "rev-parse", "HEAD"],
         capture_output=True,
@@ -81,8 +102,10 @@ def archive_git_source(project: Path, repo_name: str, commit: str, dest: Path) -
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
         dest.unlink()
+    if not tar_prefix:
+        tar_prefix = repo_name
     subprocess.run(
-        ["git", "-C", str(checkout), "archive", "--format=tar.gz", f"--prefix={repo_name}-{commit[:7]}/", "-o", str(dest), "HEAD"],
+        ["git", "-C", str(checkout), "archive", "--format=tar.gz", f"--prefix={tar_prefix}-{commit[:7]}/", "-o", str(dest), "HEAD"],
         check=True,
     )
     return dest
@@ -161,7 +184,9 @@ def main() -> None:
         sources_list_lines.append(f"upstream:{u['name']}={u['commit']}\n")
         dest = cache_dir / "upstream" / u["filename"]
         if u.get("source") == "git":
-            archive_git_source(project, u.get("bazel_repo", u["name"]), u["commit"], dest)
+            # Unpack prefix mirrors the upstream archive convention, e.g. FBNeo-94455a6/
+            project_name = u["repo"].rstrip("/").rsplit("/", 1)[-1]
+            archive_git_source(project, u.get("bazel_repo", u["name"]), u["commit"], dest, tar_prefix=project_name)
         else:
             upstream_tasks.append((u["url"], u["sha256"], dest))
 
