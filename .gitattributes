@@ -1,0 +1,32 @@
+# Everything in this repo is consumed by Linux toolchains (Bazel, dash, make,
+# Python on the CI runner and inside the build VM). Keep every text file LF in
+# the repository regardless of the contributor's core.autocrlf setting; a CR
+# smuggled into a shell script breaks `set -eu` under dash.
+* text=auto eol=lf
+
+*.sh      text eol=lf
+*.bzl     text eol=lf
+*.bazel   text eol=lf
+*.json    text eol=lf
+*.py      text eol=lf
+*.cfg     text eol=lf
+*.c       text eol=lf
+*.h       text eol=lf
+*.md      text eol=lf
+*.txt     text eol=lf
+*.lock*   text eol=lf
+LICENSE   text eol=lf
+
+# Windows-only helpers may keep native line endings
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+*.ps1     text eol=crlf
+
+# Binary assets
+*.png     binary
+*.gz      binary
+*.zip     binary
+*.sqfs    binary
+*.gzl     binary
+*.ttf     binary
+*.bin     binary
