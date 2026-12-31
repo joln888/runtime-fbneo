@@ -34,7 +34,6 @@ git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl", "g
 git_repository(
     name = "fbneo_src",
     build_file = "//runtime:fbneo_src.BUILD",
-    init_submodules = "none",
     remote = "https://github.com/libretro/FBNeo",
     commit = "94455a616aa6e3100cd8cad1da88d169c33bad49",
 )
