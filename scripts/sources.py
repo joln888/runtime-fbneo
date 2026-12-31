@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -75,10 +76,16 @@ def find_bazel_checkout(output_base: Path, repo_name: str) -> Path:
 
 
 def archive_git_source(project: Path, repo_name: str, commit: str, dest: Path, tar_prefix: str = None) -> Path:
-    """Produce the corresponding-source tarball from Bazel's git checkout.
+    """Produce the corresponding-source tarball from Bazel's pinned checkout.
 
-    The upstream entry carries ``"source": "git"``; the pinned commit is the
-    integrity guarantee, so no sha256 round-trip through the network is needed.
+    The upstream entry carries ``"source": "git"``: the repository is fetched by
+    a ``git_repository(name = repo_name, commit = ...)`` rule in MODULE.bazel,
+    so the pinned commit is the integrity guarantee and no sha256 round-trip
+    through the network is needed. Bazel strips ``.git`` from such checkouts,
+    so the tree is archived directly with :mod:`tarfile` rather than
+    ``git archive``. The commit actually pinned in MODULE.bazel is cross-checked
+    against ``commit`` so the archive provably corresponds to the build input.
+
     ``tar_prefix`` defaults to the upstream project name taken from the repo URL
     so the archive unpacks to e.g. ``FBNeo-94455a6/`` like the build tarball.
     """
@@ -91,24 +98,41 @@ def archive_git_source(project: Path, repo_name: str, commit: str, dest: Path, t
         check=True,
     ).stdout.strip()
     checkout = find_bazel_checkout(Path(out), repo_name)
-    head = subprocess.run(
-        ["git", "-C", str(checkout), "rev-parse", "HEAD"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-    if not head.startswith(commit):
-        raise RuntimeError(f"@{repo_name} checkout is {head}, expected {commit}")
+
+    pinned = pinned_git_commit(project, repo_name)
+    if pinned is None:
+        raise RuntimeError(f"MODULE.bazel does not declare git_repository {repo_name!r} with a commit")
+    if not pinned.startswith(commit) and not commit.startswith(pinned):
+        raise RuntimeError(f"MODULE.bazel pins @{repo_name} at {pinned}, upstream.json says {commit}")
+
+    if not tar_prefix:
+        tar_prefix = repo_name
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
         dest.unlink()
-    if not tar_prefix:
-        tar_prefix = repo_name
-    subprocess.run(
-        ["git", "-C", str(checkout), "archive", "--format=tar.gz", f"--prefix={tar_prefix}-{commit[:7]}/", "-o", str(dest), "HEAD"],
-        check=True,
-    )
+    root = f"{tar_prefix}-{commit[:7]}"
+    with tarfile.open(dest, "w:gz", format=tarfile.PAX_FORMAT) as tf:
+        for path in sorted(checkout.rglob("*")):
+            rel = path.relative_to(checkout)
+            if any(part in (".git", ".github") for part in rel.parts[:1]) or rel.name in (".gitignore", ".gitattributes"):
+                continue
+            if path.is_file() or path.is_symlink():
+                tf.add(str(path), arcname=f"{root}/{rel.as_posix()}", recursive=False)
     return dest
+
+
+def pinned_git_commit(project: Path, repo_name: str) -> "str | None":
+    """Return the commit pinned for ``git_repository(name = repo_name)`` in MODULE.bazel."""
+    text = (project / "MODULE.bazel").read_text(encoding="utf-8")
+    for block in re.split(r"(?m)^(?=\S)", text):
+        if "git_repository(" not in block:
+            continue
+        m_name = re.search(r'name\s*=\s*"([^"]+)"', block)
+        if not m_name or m_name.group(1) != repo_name:
+            continue
+        m_commit = re.search(r'commit\s*=\s*"([0-9a-f]{7,40})"', block)
+        return m_commit.group(1) if m_commit else None
+    return None
 
 
 def fetch_verified(url: str, checksum: str, dest: Path, project: Path) -> Path:
