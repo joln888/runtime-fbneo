@@ -23,8 +23,12 @@ chroot "$sysroot" /usr/bin/env -i \
             if [ -d "$d" ]; then srcdir=$d; break; fi
         done
         [ -n "$srcdir" ] || { echo "no FBNeo-* top-level dir in source tar; top level is:" >&2; ls /tmp/src >&2; exit 1; }
-        [ -d "$srcdir/src/burner/libretro" ] || { echo "missing FBNeo source dir: $srcdir/src/burner/libretro not found; layout under $srcdir:" >&2; find "$srcdir" -maxdepth 3 -type d | head -40 >&2; exit 1; }
-        cd "$srcdir/src/burner/libretro"
+        # Locate src/burner/libretro under the FBNeo-* root. It should sit
+        # directly beneath it; search a few levels deep so an unexpected
+        # repository prefix left behind by the repack does not break the build.
+        libretro=$(find "$srcdir" -maxdepth 6 -type d -path "*/src/burner/libretro" 2>/dev/null | head -n 1)
+        [ -n "$libretro" ] || { echo "missing FBNeo source dir: no src/burner/libretro under $srcdir; layout:" >&2; find "$srcdir" -maxdepth 3 -type d | head -40 >&2; exit 1; }
+        cd "$libretro"
 
         jobs=$(nproc 2>/dev/null || echo 4)
         make -j"$jobs" \
@@ -62,7 +66,7 @@ chroot "$sysroot" /usr/bin/env -i \
 
         mkdir -p /tmp/stage/usr/lib/aarch64-linux-gnu/libretro /tmp/stage/usr/share/doc/libretro-fbneo
         install -m 0644 fbneo_libretro.so /tmp/stage/usr/lib/aarch64-linux-gnu/libretro/fbneo_libretro.so
-        install -m 0644 "$srcdir/src/license.txt" /tmp/stage/usr/share/doc/libretro-fbneo/copyright
+        install -m 0644 "$libretro/../../license.txt" /tmp/stage/usr/share/doc/libretro-fbneo/copyright
     '
 
 mkdir -p "$(dirname "/out/$out")"

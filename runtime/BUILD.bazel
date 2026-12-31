@@ -43,14 +43,15 @@ retroarch_build(
 # strip_prefix defaults to "" which strips each file's own parent directory
 # (flattening everything to basenames); that produced a tarball without
 # src/burner/libretro and the build died with "missing FBNeo source dir".
-# Source files from an external repo have File.path == external/<repo>/..., so
+# Source files from a repository rule live under
+# external/+<rule>+<apparent name>/ in Bazel >= 7 (canonical name), so
 # stripping that root keeps the directory layout under FBNeo-*/.
 pkg_tar(
     name = "fbneo_src_tar",
     srcs = ["@fbneo_src//:all_src"],
     extension = "tar.gz",
     package_dir = "FBNeo-94455a6",
-    strip_prefix = "/external/fbneo_src",
+    strip_prefix = "/external/+git_repository+fbneo_src",
     tags = ["manual"],
 )
 
