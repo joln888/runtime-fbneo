@@ -30,6 +30,16 @@ chroot "$sysroot" /usr/bin/env -i \
         [ -n "$libretro" ] || { echo "missing FBNeo source dir: no src/burner/libretro under $srcdir; layout:" >&2; find "$srcdir" -maxdepth 3 -type d | head -40 >&2; exit 1; }
         cd "$libretro"
 
+        # Match the libretro buildbot version string ("v1.0.0.03 YYMMDD GIT<hash>")
+        # so RetroArch shows the same core version on every netplay peer and the
+        # "different core versions" warning does not fire. The libretro frontend
+        # formats library_version from GIT_DATE / GIT_VERSION, which default to
+        # "" unless passed as -D flags. The short hash comes from the source
+        # directory name (FBNeo-<7-char commit>); the date is the commit date.
+        short=$(cd "$libretro/../../.." && basename "$(pwd)" | sed -n "s/^FBNeo-\([0-9a-f]\{7,\}\)\$/\1/p")
+        [ -n "$short" ] || { echo "cannot derive commit from source dir name" >&2; exit 1; }
+        git_date=${FBNEO_GIT_DATE:-261230}
+
         jobs=$(nproc 2>/dev/null || echo 4)
         make -j"$jobs" \
             platform=unix \
@@ -38,13 +48,14 @@ chroot "$sysroot" /usr/bin/env -i \
             EXTERNAL_ZLIB=1 \
             INCLUDE_7Z_SUPPORT=1 \
             INCLUDE_CHD_SUPPORT=1 \
-            PLATFORM_DEFINES="-march=armv8-a -mtune=cortex-a35" > /tmp/make.log 2>&1 || {
+            PLATFORM_DEFINES="-march=armv8-a -mtune=cortex-a35 -DGIT_DATE=\"$git_date\" -DGIT_VERSION=\"GIT$short\"" > /tmp/make.log 2>&1 || {
                 tail -80 /tmp/make.log >&2
                 exit 1
             }
 
         [ -f fbneo_libretro.so ] || { echo "missing fbneo_libretro.so" >&2; exit 1; }
         strip --strip-unneeded fbneo_libretro.so
+        echo "fbneo_libretro.so version: $(grep -aoE "v1\.0\.0\.[0-9]{2} [0-9]{6} GIT[0-9a-f]+" fbneo_libretro.so | head -n 1)"
 
         readelf -h fbneo_libretro.so | grep -q "Machine:.*AArch64"
         for sym in retro_api_version retro_get_system_info retro_init retro_run retro_load_game; do
