@@ -37,12 +37,20 @@ retroarch_build(
 )
 
 # Repack the git-pinned FBNeo checkout into the tarball shape build_fbneo.sh
-# expects (a top-level FBNeo-*/ directory), so the build script stays unchanged.
+# expects (a top-level FBNeo-*/ directory with src/burner/libretro/ beneath it),
+# so the build script stays unchanged.
+#
+# strip_prefix defaults to "" which strips each file's own parent directory
+# (flattening everything to basenames); that produced a tarball without
+# src/burner/libretro and the build died with "missing FBNeo source dir".
+# Source files from an external repo have File.path == external/<repo>/..., so
+# stripping that root keeps the directory layout under FBNeo-*/.
 pkg_tar(
     name = "fbneo_src_tar",
     srcs = ["@fbneo_src//:all_src"],
     extension = "tar.gz",
     package_dir = "FBNeo-94455a6",
+    strip_prefix = "/external/fbneo_src",
     tags = ["manual"],
 )
 

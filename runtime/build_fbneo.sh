@@ -18,8 +18,12 @@ chroot "$sysroot" /usr/bin/env -i \
     /bin/sh -eu -c '
         mkdir -p /tmp/src
         tar -xzf "$SRC_TAR" -C /tmp/src
-        srcdir=$(echo /tmp/src/FBNeo-*)
-        [ -d "$srcdir/src/burner/libretro" ] || { echo "missing FBNeo source dir" >&2; exit 1; }
+        srcdir=""
+        for d in /tmp/src/FBNeo-*; do
+            if [ -d "$d" ]; then srcdir=$d; break; fi
+        done
+        [ -n "$srcdir" ] || { echo "no FBNeo-* top-level dir in source tar; top level is:" >&2; ls /tmp/src >&2; exit 1; }
+        [ -d "$srcdir/src/burner/libretro" ] || { echo "missing FBNeo source dir: $srcdir/src/burner/libretro not found; layout under $srcdir:" >&2; find "$srcdir" -maxdepth 3 -type d | head -40 >&2; exit 1; }
         cd "$srcdir/src/burner/libretro"
 
         jobs=$(nproc 2>/dev/null || echo 4)
