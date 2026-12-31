@@ -48,7 +48,7 @@ chroot "$sysroot" /usr/bin/env -i \
             EXTERNAL_ZLIB=1 \
             INCLUDE_7Z_SUPPORT=1 \
             INCLUDE_CHD_SUPPORT=1 \
-            PLATFORM_DEFINES="-march=armv8-a -mtune=cortex-a35 -DGIT_DATE=\"$git_date\" -DGIT_VERSION=\"GIT$short\"" > /tmp/make.log 2>&1 || {
+            PLATFORM_DEFINES="-march=armv8-a -mtune=cortex-a35 -DGIT_DATE=\\\"$git_date\\\" -DGIT_VERSION=\\\"GIT$short\\\"" > /tmp/make.log 2>&1 || {
                 tail -80 /tmp/make.log >&2
                 exit 1
             }
