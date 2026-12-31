@@ -204,13 +204,16 @@ def main() -> None:
             url = SNAPSHOT_URL.format(snapshot=snapshot, path=f["path"])
             debian_tasks.append((url, f["sha256"], cache_dir / f["filename"]))
 
+    archived_upstream = []
     for u in upstream:
         sources_list_lines.append(f"upstream:{u['name']}={u['commit']}\n")
         dest = cache_dir / "upstream" / u["filename"]
         if u.get("source") == "git":
             # Unpack prefix mirrors the upstream archive convention, e.g. FBNeo-94455a6/
             project_name = u["repo"].rstrip("/").rsplit("/", 1)[-1]
-            archive_git_source(project, u.get("bazel_repo", u["name"]), u["commit"], dest, tar_prefix=project_name)
+            archived_upstream.append(
+                archive_git_source(project, u.get("bazel_repo", u["name"]), u["commit"], dest, tar_prefix=project_name)
+            )
         else:
             upstream_tasks.append((u["url"], u["sha256"], dest))
 
@@ -232,7 +235,7 @@ def main() -> None:
             for url, sha, dest, arcname in asset_tasks
         ]
         downloaded_debian = sorted(f.result() for f in deb_futs)
-        downloaded_upstream = sorted(f.result() for f in up_futs)
+        downloaded_upstream = sorted(f.result() for f in up_futs) + archived_upstream
         downloaded_assets = sorted((arcname, f.result()) for arcname, f in asset_futs)
 
     sources_list_path = cache_dir / "sources.list"
