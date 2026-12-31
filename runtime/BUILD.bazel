@@ -1,4 +1,5 @@
 load("@gizlet_os//devops/bazel/debian:defs.bzl", "debian_rootfs")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load(
     ":defs.bzl",
     "core_build",
@@ -35,6 +36,16 @@ retroarch_build(
     source_files = "@retroarch_source//:files",
 )
 
+# Repack the git-pinned FBNeo checkout into the tarball shape build_fbneo.sh
+# expects (a top-level FBNeo-*/ directory), so the build script stays unchanged.
+pkg_tar(
+    name = "fbneo_src_tar",
+    srcs = ["@fbneo_src//:all_src"],
+    extension = "tar.gz",
+    package_dir = "FBNeo-94455a6",
+    tags = ["manual"],
+)
+
 core_build(
     name = "fbneo",
     build_debs = "@forky_build//:debs",
@@ -44,7 +55,7 @@ core_build(
     mnemonic = "FBNeoBuild",
     out = "fbneo-aarch64.tar.gz",
     root = ":build-root",
-    source_tar = "@fbneo_src//file",
+    source_tar = ":fbneo_src_tar",
 )
 
 core_build(

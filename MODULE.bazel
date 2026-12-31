@@ -8,6 +8,7 @@ bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_cc", version = "0.2.28")
 bazel_dep(name = "rules_rust", version = "0.75.0")
 bazel_dep(name = "rules_shell", version = "0.10.0")
+bazel_dep(name = "rules_pkg", version = "1.0.1")
 
 archive_override(
     module_name = "gizlet_os",
@@ -25,12 +26,17 @@ use_repo(rust, "rust_toolchains")
 register_toolchains("@rust_toolchains//:all")
 
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl", "git_repository")
 
-http_file(
+# FinalBurn Neo source is pinned by commit. CI pulls it via git on the GitHub
+# runner (fast); a tarball sha256 cannot be computed offline when the network
+# is slow, so we avoid http_file for this repository.
+git_repository(
     name = "fbneo_src",
-    downloaded_file_path = "fbneo-a60bc9f0.tar.gz",
-    sha256 = "b5d1aa6f21facbf967403a3a372f672af6750eeb8de1e22c87b4934711a1885e",
-    urls = ["https://github.com/libretro/FBNeo/archive/a60bc9f09865d36704296aad0e8d0dbe7d528957.tar.gz"],
+    build_file = "//runtime:fbneo_src.BUILD",
+    init_submodules = "none",
+    remote = "https://github.com/libretro/FBNeo",
+    commit = "94455a616aa6e3100cd8cad1da88d169c33bad49",
 )
 
 http_file(

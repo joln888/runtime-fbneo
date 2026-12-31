@@ -53,6 +53,41 @@ def find_bazel_cached_file(project: Path, filename: str, checksum: str) -> Optio
     return None
 
 
+def archive_git_source(project: Path, repo_name: str, commit: str, dest: Path) -> Path:
+    """Produce the corresponding-source tarball from Bazel's git checkout.
+
+    The upstream entry carries ``"source": "git"``; the pinned commit is the
+    integrity guarantee, so no sha256 round-trip through the network is needed.
+    """
+    bazel = os.environ.get("BAZEL", "bazel")
+    out = subprocess.run(
+        [bazel, "info", "output_base"],
+        cwd=str(project),
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    checkout = Path(out) / "external" / repo_name
+    if not checkout.is_dir():
+        raise RuntimeError(f"Bazel checkout not found for @{repo_name}: {checkout}")
+    head = subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    if not head.startswith(commit):
+        raise RuntimeError(f"@{repo_name} checkout is {head}, expected {commit}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        dest.unlink()
+    subprocess.run(
+        ["git", "-C", str(checkout), "archive", "--format=tar.gz", f"--prefix={repo_name}-{commit[:7]}/", "-o", str(dest), "HEAD"],
+        check=True,
+    )
+    return dest
+
+
 def fetch_verified(url: str, checksum: str, dest: Path, project: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.is_file() and sha256_file(dest) == checksum:
@@ -124,7 +159,11 @@ def main() -> None:
 
     for u in upstream:
         sources_list_lines.append(f"upstream:{u['name']}={u['commit']}\n")
-        upstream_tasks.append((u["url"], u["sha256"], cache_dir / "upstream" / u["filename"]))
+        dest = cache_dir / "upstream" / u["filename"]
+        if u.get("source") == "git":
+            archive_git_source(project, u.get("bazel_repo", u["name"]), u["commit"], dest)
+        else:
+            upstream_tasks.append((u["url"], u["sha256"], dest))
 
     asset_prefix = f"assets/{rgui_fonts['name']}-{rgui_fonts['version']}"
     sources_list_lines.append(f"assets:{rgui_fonts['name']}={rgui_fonts['version']} ({rgui_fonts['commit']})\n")
